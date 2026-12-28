@@ -21,7 +21,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png?v=20261123" />
   <link rel="manifest" href="manifest.json?v=3" />
   <title>HomePlan 3D</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261123d" />
+  <link rel="stylesheet" href="css/styles.css?v=20261228a" />
 </head>
 <body>
 
@@ -98,8 +98,8 @@
             <span class="ov-tile-label">⚡ Leistung</span>
             <span class="ov-tile-val" id="ov-power-val">-- W</span>
           </div>
-          <div class="ov-tile" onclick="openControlCard('kueche_rollade_rechts')" title="Rollade Rechts steuern">
-            <span class="ov-tile-label">🪟 Rollade</span>
+          <div class="ov-tile" onclick="openFirstBlindsCard()" title="Rollläden steuern">
+            <span class="ov-tile-label">🪟 Rolladen</span>
             <span class="ov-tile-val" id="ov-blinds-val">--</span>
           </div>
           <div class="ov-tile" onclick="toggleDevice('az_roborock')" title="Saugroboter steuern">
@@ -171,6 +171,22 @@
         <span id="ctrl-power-text">GERÄT AUSSCHALTEN</span>
       </button>
 
+      <!-- Blinds Controls (Hoch / Stopp / Runter) -->
+      <div id="ctrl-blinds-actions" class="ctrl-blinds-row" style="display: none;">
+        <button type="button" class="ctrl-blinds-btn" data-state="up" onclick="onControlBlindsState('up')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+          <span>Hoch</span>
+        </button>
+        <button type="button" class="ctrl-blinds-btn" data-state="idle" onclick="onControlBlindsState('idle')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="6" width="3.5" height="12" rx="1"/><rect x="13.5" y="6" width="3.5" height="12" rx="1"/></svg>
+          <span>Stopp</span>
+        </button>
+        <button type="button" class="ctrl-blinds-btn" data-state="down" onclick="onControlBlindsState('down')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12l7 7 7-7"/></svg>
+          <span>Runter</span>
+        </button>
+      </div>
+
       <!-- Dimmer Slider -->
       <div class="ctrl-section">
         <div class="ctrl-label-row">
@@ -178,6 +194,12 @@
           <span id="ctrl-dim-label" style="color: #38bdf8; font-weight: 700;">100%</span>
         </div>
         <input type="range" id="ctrl-dim-slider" class="ctrl-slider" min="0" max="100" value="100" oninput="onControlDimSlider(this.value)" />
+        <div id="ctrl-blinds-presets" class="ctrl-blinds-presets" style="display: none;">
+          <button type="button" class="ctrl-blinds-preset-btn" onclick="onControlBlindsPreset(0)">0%</button>
+          <button type="button" class="ctrl-blinds-preset-btn" onclick="onControlBlindsPreset(25)">25%</button>
+          <button type="button" class="ctrl-blinds-preset-btn" onclick="onControlBlindsPreset(50)">50%</button>
+          <button type="button" class="ctrl-blinds-preset-btn" onclick="onControlBlindsPreset(100)">100%</button>
+        </div>
       </div>
 
       <!-- Color Section -->
@@ -597,13 +619,13 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 
   <script src="/api/bootstrap.js"></script>
-  <script src="js/i18n.js?v=20261121k"></script>
-  <script src="js/scene-core.js?v=20261121m"></script>
-  <script src="js/devices-3d.js?v=20261121m"></script>
-  <script src="js/ha-connector.js?v=20261123a"></script>
-  <script src="js/homey-api.js?v=20261123d"></script>
-  <script src="js/animations-fpv.js?v=20261121k"></script>
-  <script src="local/wohnung-daniel.js?v=20261121k"></script>
-  <script src="js/house-editor.js?v=20261121k"></script>
+  <script src="js/i18n.js?v=d16408cecc"></script>
+  <script src="js/scene-core.js?v=aa59028f57"></script>
+  <script src="js/devices-3d.js?v=b008febfd4"></script>
+  <script src="js/ha-connector.js?v=1f3e5019a3"></script>
+  <script src="js/homey-api.js?v=871e91a043"></script>
+  <script src="js/animations-fpv.js?v=f1c8e17e60"></script>
+  <script src="local/wohnung-daniel.js?v=1792f2361b"></script>
+  <script src="js/house-editor.js?v=3abc6e1f34"></script>
 </body>
 </html>

@@ -186,21 +186,17 @@ function updateHouseModeBadge(houseCfg) {
 }
 
 window.rebuildHouseScene = function (houseCfg) {
-  window._initialHouseBuilt = true;
-  clearHouseScene();
   window.currentHouseConfig = houseCfg || null;
   if (!window.HouseEditor) return;
+  window._initialHouseBuilt = true;
+  clearHouseScene();
 
-  const isDanielPreset = !!(
-    houseCfg &&
-    (houseCfg.preset === 'wohnung_daniel' || houseCfg.id === 'wohnung_daniel') &&
-    typeof window.buildWohnungDaniel === 'function' &&
-    Array.isArray(window.WOHNUNG_DANIEL_ROOMS)
-  );
+  const presetId = houseCfg && (houseCfg.preset || houseCfg.id);
+  const localPreset = presetId && window.HOMEPLAN_LOCAL?.presets?.[presetId];
 
-  if (isDanielPreset) {
-    ROOMS = window.WOHNUNG_DANIEL_ROOMS;
-    withHouseTarget(() => window.buildWohnungDaniel());
+  if (localPreset && typeof localPreset.build === 'function' && Array.isArray(localPreset.rooms)) {
+    ROOMS = localPreset.rooms;
+    withHouseTarget(() => localPreset.build());
   } else {
     const isCustom = !!(houseCfg && houseCfg.mode === 'custom');
     const activeCfg = isCustom
@@ -220,6 +216,7 @@ window.rebuildHouseScene = function (houseCfg) {
   }
   updateHouseModeBadge(houseCfg);
   requestSidebarRender(true);
+  if (typeof window.renderRoomsFrom3D === 'function') window.renderRoomsFrom3D();
   if (typeof updateLabels === 'function') updateLabels(true);
 };
 
@@ -354,26 +351,30 @@ async function pullConfigFromServerIfNeeded() {
 
     const cfgIp = (cfg.connections && cfg.connections.homey && cfg.connections.homey.ip) || cfg.ip || '';
     const cfgToken = (cfg.connections && cfg.connections.homey && cfg.connections.homey.token) || cfg.token || '';
-    const cfgHaUrl = (cfg.connections && cfg.connections.homeassistant && cfg.connections.homeassistant.url) || '';
-    const cfgHaToken = (cfg.connections && cfg.connections.homeassistant && cfg.connections.homeassistant.token) || '';
+    const cfgHaUrl = (cfg.connections && cfg.connections.homeassistant && cfg.connections.homeassistant.url) || cfg.haUrl || '';
+    const cfgHaToken = (cfg.connections && cfg.connections.homeassistant && cfg.connections.homeassistant.token) || cfg.haToken || '';
 
-    if (cfgIp && document.getElementById('homey-ip') && !document.getElementById('homey-ip').value) {
-      document.getElementById('homey-ip').value = cfgIp;
+    if (cfgIp) {
+      const el = document.getElementById('homey-ip') || document.getElementById('mz-cfg-ip');
+      if (el && !el.value) el.value = cfgIp;
       localStorage.setItem('homey_3d_ip', cfgIp);
       changedHomey = true;
     }
-    if (cfgToken && document.getElementById('homey-token') && !document.getElementById('homey-token').value) {
-      document.getElementById('homey-token').value = cfgToken;
+    if (cfgToken) {
+      const el = document.getElementById('homey-token') || document.getElementById('mz-cfg-token');
+      if (el && !el.value) el.value = cfgToken;
       localStorage.setItem('homey_3d_token', cfgToken);
       changedHomey = true;
     }
-    if (cfgHaUrl && document.getElementById('ha-url') && !document.getElementById('ha-url').value) {
-      document.getElementById('ha-url').value = cfgHaUrl;
+    if (cfgHaUrl) {
+      const el = document.getElementById('ha-url') || document.getElementById('mz-cfg-ha-url');
+      if (el && !el.value) el.value = cfgHaUrl;
       localStorage.setItem('homey_3d_ha_url', cfgHaUrl);
       changedHa = true;
     }
-    if (cfgHaToken && document.getElementById('ha-token') && !document.getElementById('ha-token').value) {
-      document.getElementById('ha-token').value = cfgHaToken;
+    if (cfgHaToken) {
+      const el = document.getElementById('ha-token') || document.getElementById('mz-cfg-ha-token');
+      if (el && !el.value) el.value = cfgHaToken;
       localStorage.setItem('homey_3d_ha_token', cfgHaToken);
       changedHa = true;
     }
@@ -456,10 +457,10 @@ async function pullConfigFromServerIfNeeded() {
     if (window.HouseEditor && typeof window.HouseEditor.renderHouseSelector === 'function') {
       window.HouseEditor.renderHouseSelector();
     }
-    if (changedHomey && document.getElementById('homey-ip')?.value && document.getElementById('homey-token')?.value) {
+    if (changedHomey && (document.getElementById('homey-ip')?.value || localStorage.getItem('homey_3d_ip')) && (document.getElementById('homey-token')?.value || localStorage.getItem('homey_3d_token'))) {
       connectToHomey(true);
     }
-    if (changedHa && document.getElementById('ha-url')?.value && document.getElementById('ha-token')?.value) {
+    if (changedHa && (document.getElementById('ha-url')?.value || localStorage.getItem('homey_3d_ha_url')) && (document.getElementById('ha-token')?.value || localStorage.getItem('homey_3d_ha_token'))) {
       connectToHomeAssistant(true);
     }
   } catch (e) {}
@@ -556,6 +557,7 @@ function saveMapping(dev3dId, mappedId) {
     localStorage.setItem('homey_3d_mapping', JSON.stringify(deviceMapping));
   } catch (e) {}
   renderSidebar();
+  if (typeof window.renderRoomsFrom3D === 'function') window.renderRoomsFrom3D();
   syncAllBridgesOnce();
   pushConfigToServer(false);
 }
@@ -952,6 +954,11 @@ const COLOR_PRESETS = [
   { name: 'Pink', hex: '#ec4899' }
 ];
 
+function openFirstBlindsCard() {
+  const b0 = Object.values(deviceObjects).find(o => o?.data?.type === 'blinds');
+  if (b0) openControlCard(b0.data.id);
+}
+
 function openControlCard(devId, clientX = null, clientY = null) {
   const obj = deviceObjects[devId];
   if (!obj) return;
@@ -966,11 +973,19 @@ function openControlCard(devId, clientX = null, clientY = null) {
   const state = Boolean(dev.on);
   const pct = Math.round((typeof obj.dim === 'number' ? obj.dim : 1.0) * 100);
   const powerBtn = document.getElementById('ctrl-power-btn');
+  const blindsActions = document.getElementById('ctrl-blinds-actions');
+  const blindsPresets = document.getElementById('ctrl-blinds-presets');
   powerBtn.classList.toggle('active', state);
   if (dev.type === 'blinds') {
+    powerBtn.style.display = 'none';
+    if (blindsActions) blindsActions.style.display = 'grid';
+    if (blindsPresets) blindsPresets.style.display = 'grid';
     document.getElementById('ctrl-status-sub').textContent = pct <= 2 ? 'ZU · 0%' : (pct >= 98 ? 'OFFEN · 100%' : `OFFEN · ${pct}%`);
     document.getElementById('ctrl-power-text').textContent = pct > 50 ? 'ROLLADE SCHLIESSEN (0%)' : 'ROLLADE ÖFFNEN (100%)';
   } else {
+    powerBtn.style.display = '';
+    if (blindsActions) blindsActions.style.display = 'none';
+    if (blindsPresets) blindsPresets.style.display = 'none';
     document.getElementById('ctrl-status-sub').textContent = state ? `AN · ${pct}%` : 'AUS';
     document.getElementById('ctrl-power-text').textContent = state ? 'GERÄT AUSSCHALTEN' : 'GERÄT EINSCHALTEN';
   }
@@ -1010,24 +1025,30 @@ function openControlCard(devId, clientX = null, clientY = null) {
   }
 
   card.classList.remove('hidden');
-  if (clientX !== null && clientY !== null) {
-    const cardW = 296;
-    const cardH = isColorDevice ? 340 : 200;
-    let left = clientX + 16;
-    let top = clientY - 40;
-    if (left + cardW > window.innerWidth - 16) {
-      left = Math.max(16, clientX - cardW - 16);
-    }
-    if (top + cardH > window.innerHeight - 16) {
-      top = Math.max(16, window.innerHeight - cardH - 16);
-    }
-    card.style.left = `${left}px`;
-    card.style.top = `${top}px`;
-    card.style.transform = 'none';
-  } else {
+  const container = document.getElementById('canvas-container');
+  const rect = container ? container.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+  if (window.innerWidth <= 640 || clientX === null || clientY === null) {
     card.style.left = '50%';
     card.style.top = '50%';
     card.style.transform = 'translate(-50%, -50%)';
+  } else {
+    const cardW = 296;
+    const cardH = isColorDevice ? 340 : 200;
+    const relX = clientX - rect.left;
+    const relY = clientY - rect.top;
+    let left = relX + 16;
+    let top = relY - 40;
+    if (left + cardW > rect.width - 16) {
+      left = Math.max(16, relX - cardW - 16);
+    }
+    if (top + cardH > rect.height - 16) {
+      top = Math.max(16, rect.height - cardH - 16);
+    }
+    left = Math.max(16, left);
+    top = Math.max(16, top);
+    card.style.left = `${left}px`;
+    card.style.top = `${top}px`;
+    card.style.transform = 'none';
   }
 }
 
@@ -1050,6 +1071,28 @@ function onControlDimSlider(val) {
   const minVal = (obj && obj.data && obj.data.type === 'blinds') ? 0.0 : 0.01;
   const floatVal = Math.max(minVal, Math.min(1.0, numVal / 100));
   setDeviceDim(activeControlDevId, floatVal);
+}
+
+function onControlBlindsPreset(pct) {
+  if (!activeControlDevId) return;
+  const slider = document.getElementById('ctrl-dim-slider');
+  if (slider) slider.value = pct;
+  onControlDimSlider(pct);
+}
+
+function onControlBlindsState(stateVal) {
+  if (!activeControlDevId) return;
+  const obj = deviceObjects[activeControlDevId];
+  if (!obj) return;
+  if (obj.shutterControl) {
+    obj.shutterControl.movingState = stateVal;
+    if (stateVal === 'up') obj.shutterControl.setPosition(1.0);
+    else if (stateVal === 'down') obj.shutterControl.setPosition(0.0);
+  }
+  const mapped = parseMappingTarget(deviceMapping[activeControlDevId]);
+  if (mapped && mapped.bridge === 'homey' && homeyConnected) {
+    sendHomeyCapability(mapped.rawId, 'windowcoverings_state', stateVal);
+  }
 }
 
 function onControlPresetClick(hex) {
@@ -1570,10 +1613,25 @@ function applyHomeyDevices(data) {
 
   applyUnmappedLightsOff();
   saveDeviceStatesToCache();
+  setOverviewHudLoading(false);
   if (typeof updateOverviewHud === 'function') {
     updateOverviewHud();
   }
 }
+
+let ovInitialSyncDone = false;
+function setOverviewHudLoading(loading) {
+  const hud = document.getElementById('overview-hud');
+  if (!hud) return;
+  if (!loading) ovInitialSyncDone = true;
+  hud.classList.toggle('is-loading', Boolean(loading));
+}
+setTimeout(() => {
+  if (!ovInitialSyncDone && !homeyConnected && !haConnected) {
+    setOverviewHudLoading(false);
+    if (typeof updateOverviewHud === 'function') updateOverviewHud();
+  }
+}, 5000);
 
 function applyHomeAssistantEntities(byId) {
   if (!byId || !window.HAConnector) return;
@@ -1625,21 +1683,27 @@ function applyHomeAssistantEntities(byId) {
 
   applyUnmappedLightsOff();
   saveDeviceStatesToCache();
+  setOverviewHudLoading(false);
   if (typeof updateOverviewHud === 'function') {
     updateOverviewHud();
   }
 }
 
 async function connectToHomey(isSilent = false) {
-  let rawIp = (document.getElementById('homey-ip')?.value || '').trim();
-  const token = (document.getElementById('homey-token')?.value || '').trim();
+  if (!ovInitialSyncDone || !isSilent) setOverviewHudLoading(true);
+  let rawIp = (document.getElementById('homey-ip')?.value || document.getElementById('mz-cfg-ip')?.value || localStorage.getItem('homey_3d_ip') || localStorage.getItem('mz_homey_ip') || '').trim();
+  const token = (document.getElementById('homey-token')?.value || document.getElementById('mz-cfg-token')?.value || localStorage.getItem('homey_3d_token') || localStorage.getItem('mz_homey_token') || '').trim();
   if (!rawIp || !token) {
     if (!isSilent) showToast('⚠️ Bitte Homey IP-Adresse und API-Key eingeben!');
     return;
   }
 
   rawIp = rawIp.replace(/^https?:\/\//, '').replace(/\/+$/, '');
-  homeyBaseUrl = `http://${rawIp}`;
+  // Auf einer https-Seite darf nur https geladen werden: der Homey hat dafür einen eigenen Namen mit Zertifikat
+  // Über Tailscale (*.ts.net) liefert eine Weiterleitung Dashboard und Homey unter derselben Adresse aus
+  homeyBaseUrl = location.hostname.endsWith('.ts.net') ? location.origin : location.protocol === 'https:'
+    ? `https://${/^\d+(\.\d+){3}$/.test(rawIp) ? `${rawIp.replace(/\./g, '-')}.homey.homeylocal.com` : rawIp}`
+    : `http://${rawIp}`;
   homeyToken = token;
 
   try {
@@ -1695,8 +1759,8 @@ async function connectToHomey(isSilent = false) {
 
 async function connectToHomeAssistant(isSilent = false) {
   if (!window.HAConnector) return;
-  const rawUrl = (document.getElementById('ha-url')?.value || '').trim();
-  const token = (document.getElementById('ha-token')?.value || '').trim();
+  const rawUrl = (document.getElementById('ha-url')?.value || document.getElementById('mz-cfg-ha-url')?.value || localStorage.getItem('homey_3d_ha_url') || localStorage.getItem('mz_ha_url') || '').trim();
+  const token = (document.getElementById('ha-token')?.value || document.getElementById('mz-cfg-ha-token')?.value || localStorage.getItem('homey_3d_ha_token') || localStorage.getItem('mz_ha_token') || '').trim();
   if (!rawUrl || !token) {
     if (!isSilent) showToast('⚠️ Bitte Home Assistant URL und Token eingeben!');
     return;
@@ -1946,18 +2010,24 @@ function updateOverviewHud() {
   }
   updateOverviewSparkline(totalWatts);
 
-  // 3. Rollade Rechts
-  const blindsObj = deviceObjects['kueche_rollade_rechts'];
+  // 3. Rolladen (generisch über alle erkannten Blinds)
+  const blindsList = Object.values(deviceObjects).filter(o => o?.data?.type === 'blinds');
   const blindsEl = document.getElementById('ov-blinds-val');
-  if (blindsEl && blindsObj) {
-    blindsEl.textContent = getStatusLabel(blindsObj.data, blindsObj.data.on);
+  if (blindsEl) {
+    if (blindsList.length > 1) {
+      const avgPct = Math.round(blindsList.reduce((acc, o) => acc + (typeof o.dim === 'number' ? o.dim : 1), 0) / blindsList.length * 100);
+      blindsEl.textContent = `${avgPct}% (${blindsList.length})`;
+    } else {
+      const b0 = blindsList[0];
+      blindsEl.textContent = b0 ? getStatusLabel(b0.data, b0.data.on) : '–';
+    }
   }
 
   // 4. Saugroboter
-  const vacObj = deviceObjects['az_roborock'];
+  const vacObj = deviceObjects['az_roborock'] || Object.values(deviceObjects).find(o => o?.data?.type === 'vacuum');
   const vacEl = document.getElementById('ov-vacuum-val');
-  if (vacEl && vacObj) {
-    vacEl.textContent = vacObj.lastCustomLabel || getStatusLabel(vacObj.data, vacObj.data.on);
+  if (vacEl) {
+    vacEl.textContent = vacObj ? (vacObj.lastCustomLabel || getStatusLabel(vacObj.data, vacObj.data.on)) : '–';
   }
 
   // 5. Raumtemperaturen
@@ -2063,7 +2133,8 @@ async function turnOffAllLightsFromHud() {
 
 // Initialzustand der Übersicht laden & Uhr jede Minute aktualisieren
 try {
-  if (localStorage.getItem('homey_3d_ov_collapsed') === '1') {
+  const savedOvCollapsed = localStorage.getItem('homey_3d_ov_collapsed');
+  if (savedOvCollapsed === '1' || (savedOvCollapsed === null && window.innerWidth <= 768)) {
     toggleOverviewHud(true);
   }
 } catch (e) {}
@@ -2116,16 +2187,20 @@ function updateOverviewSparkline(watts) {
   }
 }
 
-// --- Sicherheits-System (Logik-Variable Sicherheit_Aktiv + Live-Sensoren) ---
-const SECURITY_LOGIC_ID = '475c7aa4-a8c2-4a28-93f6-de21501d0fde';
-const SECURITY_FLOW_ON = 'cc44f16e-c7f6-4e25-b341-b507a6e20cdd';
-const SECURITY_FLOW_OFF = '7a60e36c-b21d-4cd5-922f-ad36120b1b38';
+// --- Sicherheits-System (Konfigurierbare Logik-Variable + Live-Sensoren) ---
+function getSecurityConfig() {
+  const localSec = window.HOMEPLAN_LOCAL?.dashboard?.security;
+  const cfgSec = (typeof appConfig !== 'undefined' && appConfig?.security) ? appConfig.security : null;
+  return localSec || cfgSec || {};
+}
 let homeySecurityArmed = false;
 
 async function fetchSecurityState() {
-  if (!homeyConnected || !homeyBaseUrl || !homeyToken) return;
+  const secCfg = getSecurityConfig();
+  const logicId = secCfg.logicId;
+  if (!logicId || !homeyConnected || !homeyBaseUrl || !homeyToken) return;
   try {
-    const res = await fetch(`${homeyBaseUrl}/api/manager/logic/variable/${SECURITY_LOGIC_ID}?_t=${Date.now()}`, {
+    const res = await fetch(`${homeyBaseUrl}/api/manager/logic/variable/${logicId}?_t=${Date.now()}`, {
       cache: 'no-store',
       headers: { 'Authorization': `Bearer ${homeyToken}` }
     });
@@ -2138,17 +2213,28 @@ async function fetchSecurityState() {
 
 function getTriggeredSecurityZones() {
   const zones = [];
-  const sensors = [
-    { roomId: 'arbeitszimmer', id: '9d9716c3-21fe-48b4-b856-b34a13e47612', name: 'Arbeitszimmer', caps: ['alarm_motion', 'alarm_tamper'] },
-    { roomId: 'schlafzimmer', id: 'c9e8effa-9a01-4b9d-8710-041a056cfdba', name: 'Schlafzimmer', caps: ['alarm_motion', 'alarm_tamper'] },
-    { roomId: 'flur', id: '82b8f342-80e1-4645-929d-7f4110562dd5', name: 'Flur', caps: ['alarm_presence'] }
-  ];
-  sensors.forEach(s => {
-    const hDev = homeyRawDevicesById ? homeyRawDevicesById[s.id] : null;
-    if (!hDev || !hDev.capabilitiesObj) return;
-    const hit = s.caps.some(c => Boolean(hDev.capabilitiesObj[c] && hDev.capabilitiesObj[c].value));
-    if (hit) zones.push({ roomId: s.roomId, name: s.name });
-  });
+  const secCfg = getSecurityConfig();
+  if (Array.isArray(secCfg.sensors) && secCfg.sensors.length) {
+    secCfg.sensors.forEach(s => {
+      const hDev = homeyRawDevicesById ? homeyRawDevicesById[s.id] : null;
+      if (!hDev || !hDev.capabilitiesObj) return;
+      const caps = Array.isArray(s.caps) ? s.caps : [s.cap || 'alarm_motion'];
+      const hit = caps.some(c => Boolean(hDev.capabilitiesObj[c] && hDev.capabilitiesObj[c].value));
+      if (hit) zones.push({ roomId: s.roomId, name: s.name });
+    });
+    return zones;
+  }
+  // Generischer Fallback: alle erkannten Bewegungs-/Präsenz-/Sabotage-Sensoren prüfen
+  if (homeyRawDevicesById) {
+    Object.values(homeyRawDevicesById).forEach(hDev => {
+      const capsObj = hDev && hDev.capabilitiesObj;
+      if (!capsObj) return;
+      const hit = ['alarm_motion', 'alarm_presence', 'alarm_tamper'].some(c => Boolean(capsObj[c] && capsObj[c].value));
+      if (hit) {
+        zones.push({ roomId: hDev.zone || '', name: hDev.name || 'Sensor' });
+      }
+    });
+  }
   return zones;
 }
 
@@ -2349,14 +2435,23 @@ async function toggleSecurityModeFromHud() {
     return;
   }
 
-  const flowId = nextState ? SECURITY_FLOW_ON : SECURITY_FLOW_OFF;
+  const secCfg = getSecurityConfig();
+  const rawFlow = nextState ? secCfg.flowOn : secCfg.flowOff;
+  const flowId = rawFlow ? String(rawFlow).replace(/^basic:/, '') : '';
+  const logicId = secCfg.logicId || '';
+  if (!flowId && !logicId) {
+    showToast(nextState ? '🛡️ Schutz: AKTIV (Lokal)' : '🛡️ Schutz: AUS (Lokal)');
+    return;
+  }
   try {
-    let res = await fetch(`${homeyBaseUrl}/api/manager/flow/flow/${flowId}/trigger`, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${homeyToken}` }
-    });
-    if (!res.ok) {
-      res = await fetch(`${homeyBaseUrl}/api/manager/logic/variable/${SECURITY_LOGIC_ID}`, {
+    let res = flowId
+      ? await fetch(`${homeyBaseUrl}/api/manager/flow/flow/${flowId}/trigger`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${homeyToken}` }
+        })
+      : { ok: false };
+    if (!res.ok && logicId) {
+      res = await fetch(`${homeyBaseUrl}/api/manager/logic/variable/${logicId}`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${homeyToken}`,

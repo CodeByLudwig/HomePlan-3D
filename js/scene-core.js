@@ -6,6 +6,11 @@ const DEMO_ROOMS = ROOMS;
 window.currentHouseConfig = null;
 
 function switchSidebarTab(tabId) {
+  const cfgModal = document.getElementById('mz-cfg-modal');
+  if (cfgModal && (tabId === 'conn' || tabId === 'display' || tabId === 'settings')) {
+    cfgModal.classList.add('open');
+    return;
+  }
   document.querySelectorAll('.sidebar-tab').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === tabId);
   });
@@ -38,7 +43,7 @@ const renderer = new THREE.WebGLRenderer({
   alpha: true,
   powerPreference: 'high-performance'
 });
-renderer.setSize(container.clientWidth, container.clientHeight);
+renderer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight));
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -46,7 +51,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 container.appendChild(renderer.domElement);
 
-const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 100);
+const camera = new THREE.PerspectiveCamera(40, Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight), 0.1, 100);
 camera.position.set(1.7, 13.5, 11.2);
 
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -1014,3 +1019,15 @@ function toggleDoor(id) {
 
 window.toggleWzGlassDoor = () => toggleDoor('wz');
 
+
+if (typeof ResizeObserver !== 'undefined' && container) {
+  new ResizeObserver(() => {
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    if (w > 0 && h > 0) {
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+  }).observe(container);
+}
